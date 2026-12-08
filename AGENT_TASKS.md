@@ -38,7 +38,14 @@ Use `python` instead of `python3` if `python3` is not found (Windows).
    versus how much agreeing data it throws away. If the log records the robot's own decisions, the
    replay also shows where each rule disagrees with what the robot actually did: use that, not a
    guess, when recommending a change to the robot's VisionFilter.
-3. Explain where the pose jumps came from (vision vs odometry), whether they hit auto or shooting,
+3. If the pose went off the field or jumped back after a stretch with no tags, run
+   `python3 tools/localization_replay.py <log>` (several logs at once gives one row per match). It
+   rebuilds odometry plus vision from the log under three rule sets (2026 robot, skeleton
+   defaults, skeleton plus odometry trust and recovery) and reports off-field time and how far the
+   pose was from the camera when a sane estimate arrived. A rule that only rejects more can leave
+   the robot stuck on a wrong pose; this shows that. `--events` lists what the prototype accepted
+   and why.
+4. Explain where the pose jumps came from (vision vs odometry), whether they hit auto or shooting,
    whether any camera stopped sending frames, and which filter rule you would recommend, with the
    numbers. If Limelight Rewind video was saved, say which match time to scrub to.
 
