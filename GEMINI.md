@@ -29,17 +29,30 @@ first time you use them, and always say what to physically check on the robot.
 |---|---|
 | `tools/match_report.py` | One-page report. `--record` saves metrics, `--only drivetrain,vision` runs some checks, `--json` for machine-readable output |
 | `tools/history.py` | Compare metrics across logs from `history/metrics.csv` |
+| `analyze.py`, `Analyze latest log.cmd/.command` | Short commands for students working without AI (newest log by default). They only call the scripts above: agents should call those scripts directly |
+| `tools/local_ai.py` | Runs a local model with a short prompt cut from this file (`python analyze.py ask`). Not for you: you have your own tools |
 | `tools/vision_replay.py` | Test vision filter rules against a recorded log |
 | `tools/localization_replay.py` | Replay the whole localization (rebuilt odometry + vision + Kalman gain) under the 2026 rules, the skeleton's defaults and the slip-aware/recovery prototype; `--events`, `--trace T0 T1` |
 | `tools/wpilog.py` | Log reader (no dependencies). Use it for any custom digging, see below |
 | `tools/checks/*.py` | The individual checks. Each has a docstring explaining the method |
-| `robot/2026.toml` | This season's robot: signal names, CAN IDs, current limits, thresholds |
+| `robot/2026.toml` | The 2026 robot: signal names, CAN IDs, current limits, thresholds |
+| `robot/2027.toml` | Robots built from `9584-skeleton-robot` (same file as that repo's `docs/analyzer-robot.toml`) |
+| `AGENT_TASKS.md` | The standard tasks (report, module, vision, compare). When a student asks for one by name, or uses `/report` etc., follow it from there |
 | `history/metrics.csv` | One row of numbers per analyzed log |
 | `history/findings.md` | Dated diagnoses, fixes, and outcomes |
-| `tests/` | `python -m unittest discover tests` must pass after changing a check |
+| `tests/` | `python -m unittest discover tests` must pass after changing a check. `test_recorded_vision.py` builds synthetic logs (`wpilog_writer.py`) and always runs; `test_known_findings.py` needs the mttd logs in `logs/` |
 
 The robot code for 2026 is the sibling repo `../9584-wcp-code-2026` (branch `competition`). Its
-`docs/drivetrain-log-guide.md` explains every drivetrain signal for students.
+`docs/drivetrain-log-guide.md` explains every drivetrain signal for students. Next season's robot
+starts from `../9584-skeleton-robot`, whose `docs/logging.md` lists every signal it writes and which
+ones this repo depends on.
+
+**Which robot file?** The scripts pick it from the log: `robot/2027.toml` if the log has
+`/RealOutputs/Vision/RejectReasons` (skeleton-based robot code), `robot/2026.toml` otherwise. The
+report's second line says which was used. Pass `--robot` only to override.
+
+These instructions apply whichever agent you are (Gemini CLI, Claude Code, Codex): `CLAUDE.md` and
+`AGENTS.md` point here.
 
 ## Custom digging
 
@@ -70,13 +83,15 @@ auto/teleop split and sampling helpers, build a `checks.common.Context(log, robo
 - Teleop drive: field-centric; after 0.25 s with no rotation input it holds the current heading
   (`Drive/Input/State` = `DRIVING_WITH_LOCKED_HEADING`).
 - Logs are written only to the roboRIO's USB stick. Pull them with AdvantageScope (File > Download
-  Logs, 10.95.84.2) or `scp lvuser@10.95.84.2:/media/sda1/<file> logs/`.
+  Logs, 10.95.84.2), `python analyze.py fetch` (newest log, over Ethernet/USB/Wi-Fi), or
+  `scp lvuser@10.95.84.2:/media/sda1/<file> logs/`.
 
 ## Diagnosis playbook (learned at mttd, Nov 2026)
 
 | What the log shows | Likely cause | Check on the robot |
 |---|---|---|
 | One device `Connected` false for long stretches, others fine; maybe "failed config" at boot | That device's CAN connector/splice or power | Its CAN wires, power leads, breaker |
+| Several devices on different modules lose connection at the same instant (report: "N devices ... lost connection at the same moments") | One shared break: a CAN splice/connector between modules, their power feed, or (if every device) the CANivore and its USB cable | Do not check each device: trace the wiring they share and the ones that stayed up do not |
 | One module's speed/target far below the others | Weak, binding, or dead drive motor | Spin the wheel by hand; check that motor |
 | All drive motors on their supply limit most of the time, robot slow at full stick | Current limit too low | Raise the limit; watch battery minimum |
 | Battery sags far more than current explains; resistance fit > 0.025 ohm and rising | Weak battery or loose/hot connection | Battery tester; main breaker, leads, lugs, connector |
@@ -86,7 +101,8 @@ auto/teleop split and sampling helpers, build a `checks.common.Context(log, robo
 | Unwanted rotation split both ways; rear modules lag most | Steering lag + contact, not one module | Steering limit, heading-hold tuning, driver correction |
 | Unwanted rotation mostly ONE way | One module's offset, magnet, or weakness | Straighten wheels, read `MeasuredAngleDegrees` (should be ~0); recalibrate |
 | Heading-hold turns the robot opposite its correction > 30% | Wheels not at target yet / being pushed | Steering current limit, heading PID |
-| Comms drops every few seconds with low current and good battery | Bad ethernet cables (or laptop Wi-Fi when untethered) | Replace/reseat cables, tether in the pit |
+| Comms drops every few seconds with low current and good battery, while tethered | Bad tether cable (mttd: broken tether cables) or laptop Wi-Fi when untethered | Swap the tether cable; tether in the pit |
+| Regular comms drops on the field (no tether) | Unknown at mttd (q57: 22 drops ~6 s apart) | Radio power and mount, radio-to-roboRIO ethernet |
 | DS lost for ~20 s, robot code kept running, Limelight stayed connected | Radio link/power, often after impact | DS log viewer, radio power and cables |
 | Limelight NT client disconnects while DS stays connected | Camera rebooting / its cable | Limelight power and ethernet |
 | Auto disabled after a few seconds while `MatchTime` keeps counting | Disabled externally (A-stop, field, drive team) | Ask the drive team |
@@ -130,16 +146,40 @@ Findings from the mttd matches (Dec 2026):
   beat the 2026 rules on every match: residual of estimates on arrival p90 q19 3.5 -> 0.5 m,
   q68 1.8 -> 0.4 m, q8 1.9 -> 0.8 m. Not yet run on a robot.
 
-The skeleton robot logs more than 2026 did: `Vision/Accepted`, `Vision/RejectReasons` (including
-`ACCEPTED_UNCERTAIN_ODOMETRY` and `ACCEPTED_RECOVERY`), `Vision/ResidualMeters`,
-`Drive/OdometryPose`, and `Drive/Trust/*` (suspected odometry error, pushing, skidding). When those
-exist, read them instead of reconstructing.
+### Logs from skeleton-based robot code (2027 on)
 
-Logging to add in next season's robot code (tell the programmers):
-- Whether each estimate was accepted, and the reason if rejected.
-- Vision minus odometry residual when each estimate is applied.
-- Raw odometry pose (before vision), so drift can be separated from vision corrections.
-- Limelight frame rate, temperature, and pipeline.
+`9584-skeleton-robot` records everything the list above used to ask for, and the vision check and
+`vision_replay.py` use it automatically when it is in the log:
+
+- `Vision/Accepted`, `Vision/RejectReasons` (one per estimate, lined up with `Vision/Poses`): what
+  the robot's filter ACTUALLY did. Reasons: `NO_TAGS`, `OFF_FIELD`, `HEADING_MISMATCH`, `SPINNING`,
+  `TOO_FAR`, `AMBIGUOUS`, `LARGE_CORRECTION`, `FIELD_CENTER` (the mttd bad solve: exactly field center
+  facing 0 deg), plus the accepted-with-a-reason values `ACCEPTED_UNCERTAIN_ODOMETRY` and
+  `ACCEPTED_RECOVERY` (a single-tag estimate beyond the correction cap, taken because the odometry
+  was known to be off by that much, or because consecutive estimates agreed). Do not guess
+  acceptance from today's rules when these are present.
+- `Vision/ResidualMeters`, `ResidualDegrees`: how far each estimate was from the pose it would correct.
+- `Drive/OdometryPose` (wheels + gyro only) and `Drive/VisionCorrectionMeters`: separates "odometry
+  drifted" from "vision moved the pose". The report splits pose jumps into vision and odometry jumps.
+- `Drive/Trust/UncertaintyMeters`, `Pushing`, `Skidding`, `StateStdDevMeters`: the robot's own estimate of
+  how far its odometry has drifted since vision last corrected it (OdometryTrust). Pushing = a drive
+  motor at the slip limit; that is what carried q68's pose 14 m off the field.
+- `Vision/Cameras/<name>/Connected`, `Fps`, `CpuTempC`: the **cameras** check. "Connected" means the
+  camera's frame counter was still going up, not just that it was on the network.
+- `Vision/GyroDriftDegrees`: gyro vs the heading MegaTag1 solves from tags, while disabled.
+  MegaTag2 trusts the gyro, so a drifted gyro skews every position and no filter catches it.
+- `Vision/Rewind/SaveCount`: Limelight 4 Rewind video saves (every FMS match end, and the driver's
+  Start button). The report gives the times; the video is on each camera (web UI, Rewind tab), so a
+  student can WATCH what the camera saw at a pose jump.
+
+If the report says **"The robot's filter ACCEPTED ... off the gyro"**, that is a robot-code bug, not
+tuning: the filter has a rule against exactly that.
+
+**Reading those arrays yourself:** AdvantageKit only writes a value when it changes, so two loops
+with the same `["ACCEPTED"]` are ONE entry. Never count entries in `Vision/RejectReasons`; for each
+time `Vision/Poses` changed, read the other arrays with `.at(t)` (as `checks/vision.py` does), or
+use the running totals `Vision/ReasonCounts/<REASON>`. The same applies to any steady value (a
+camera at a constant 60 fps is written once): sample with `.at(t)` on `ctx.enabled_grid()`.
 
 ## Pitfalls when reading these logs
 

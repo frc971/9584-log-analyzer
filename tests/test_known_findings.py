@@ -50,6 +50,11 @@ class Q8DeadDriveMotor(unittest.TestCase):
         _, f = report("_mttd_q8.wpilog")
         self.assertTrue(has_finding(f, "drivetrain", "problem", "BackLeft reaches much less"))
 
+    def test_drive_supply_limit(self):
+        # The other three drive motors were capped at 20 A ~79% of the time: the second cause of slowness.
+        _, f = report("_mttd_q8.wpilog")
+        self.assertTrue(has_finding(f, "drivetrain", "problem", "supply current limit"))
+
     def test_auto_cut_short(self):
         m, f = report("_mttd_q8.wpilog")
         self.assertLess(m["timeline.auto_enabled_s"], 5)
@@ -73,6 +78,11 @@ class Q38RadioAndIntake(unittest.TestCase):
         m, f = report("_mttd_q38.wpilog")
         self.assertGreaterEqual(m["comms.ds_long_losses"], 1)
         self.assertTrue(has_finding(f, "comms", "problem", "Lost the Driver Station"))
+
+    def test_no_supply_limit_problem_after_raise(self):
+        # 35 A limit: modules ~35% on limit while pushing. Must not be called a problem.
+        _, f = report("_mttd_q38.wpilog")
+        self.assertFalse(has_finding(f, "drivetrain", "problem", "supply current limit"))
 
     def test_intake_obstructed_and_jammed(self):
         m, _ = report("_mttd_q38.wpilog")
@@ -104,12 +114,13 @@ class Q51Magnet(unittest.TestCase):
 
 
 class PracticeCables(unittest.TestCase):
-    """11-08 practice: bad ethernet cables (86 drops) and the Limelight rebooting; outtake burst deployed."""
+    """11-08 practice: broken tether cables (86 drops) and the Limelight rebooting; outtake burst deployed."""
 
     def test_comms_drops(self):
         m, f = report("_mttd_p60636.wpilog")
         self.assertGreater(m["comms.comms_disables"], 50)
         self.assertGreaterEqual(m["comms.nt_drops.limelight-shooter"], 2)
+        self.assertTrue(has_finding(f, "comms", "problem", "try another tether cable"))
 
     def test_outtake_burst(self):
         m, _ = report("_mttd_p60636.wpilog")
@@ -125,6 +136,54 @@ class Q68Defense(unittest.TestCase):
     def test_no_single_module_drift(self):
         _, f = report("_mttd_q68.wpilog")
         self.assertFalse(has_finding(f, "drivetrain", "problem", "Drift is mostly one direction"))
+
+
+class SharedCanBreak(unittest.TestCase):
+    """p8 and the Nov 7 morning practice: FrontLeft, FrontRight and BackRight (9 devices) dropped at the same
+    moments while BackLeft stayed up. One shared break, so one finding, not nine 'check its connector'."""
+
+    def test_p8_one_group_finding(self):
+        m, f = report("_mttd_p8.wpilog")
+        self.assertEqual(m["devices.group_drop_devices"], 9)
+        self.assertTrue(has_finding(f, "devices", "problem", "9 devices on FrontLeft, FrontRight, BackRight"))
+        self.assertTrue(has_finding(f, "devices", "problem", "BackLeft stayed connected"))
+        self.assertFalse(has_finding(f, "devices", "problem", "FrontLeft drive (CAN 1) was not responding"))
+
+    def test_morning_practice(self):
+        m, _ = report("_15-48-33_mttd.wpilog")
+        self.assertEqual(m["devices.group_drop_devices"], 9)
+
+    def test_q8_dead_motor_is_not_a_group(self):
+        # One dead motor plus two short unrelated drops: still reported device by device.
+        m, f = report("_mttd_q8.wpilog")
+        self.assertNotIn("devices.group_drop_devices", m)
+        self.assertTrue(has_finding(f, "devices", "problem", "BackLeft drive (CAN 5) was not responding"))
+
+
+class Q28AutoAndOuttake(unittest.TestCase):
+    def test_auto_disabled_externally(self):
+        m, f = report("_mttd_q28.wpilog")
+        self.assertLess(m["timeline.auto_enabled_s"], 1)
+        self.assertTrue(has_finding(f, "timeline", "problem", "Auto was disabled"))
+
+    def test_outtake_too_short(self):
+        # Before the 0.75 s minimum burst (robot code a735091, after q51).
+        _, f = report("_mttd_q28.wpilog")
+        self.assertTrue(has_finding(f, "intake", "watch", "Outtake presses are too short"))
+
+
+class Q57BrownoutAndComms(unittest.TestCase):
+    def test_brownout(self):
+        m, f = report("_mttd_q57.wpilog")
+        self.assertLess(m["power.battery_min_v"], 6.5)
+        self.assertTrue(has_finding(f, "power", "problem", "roboRIO browned out"))
+
+    def test_comms_drops(self):
+        # On the field, so a tether cable cannot be the cause and the report must not suggest one.
+        m, f = report("_mttd_q57.wpilog")
+        self.assertGreaterEqual(m["comms.comms_disables"], 15)
+        self.assertTrue(has_finding(f, "comms", "problem", "comms drops on the field"))
+        self.assertFalse(has_finding(f, "comms", "problem", "try another tether cable"))
 
 
 if __name__ == "__main__":
