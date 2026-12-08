@@ -13,6 +13,25 @@ Template:
 - Result: <what the next log showed>
 ```
 
+## 2026-12-08 mttd q68 (and q8-q57 replayed): pose jumps are recoveries after blind stretches
+- Saw: q68 fused pose off the field 32% of enabled time, 14 m past the far wall by 253.4 s; the
+  camera gave an estimate within the last second for only 7% of the match, with gaps of 21-35 s,
+  and never reported a tag beyond 1.7 m. During the 35 s blind stretch a drive stator was over
+  60 A in half the loops (pushing). Every jump > 0.5 m was the estimator snapping back to a good
+  estimate. The field-center bad solve was accepted whenever the gyro was within 15 deg of 0
+  (304.97 s: 2.4 m and 1.3 m jumps). Limelight temperature/FPS are not in 2026 logs; latency held
+  at 47-59 ms all match, so overheating is unlikely.
+- Cause: camera range/placement (confirmed from the log, physical cause not yet found) plus wheel
+  slip while pushing; the 2026 code also re-applied each estimate every loop and had no field-center
+  rule on the path it actually used.
+- Changed: nothing on the 2026 robot (season over). Skeleton robot: `OdometryTrust` (pushing and
+  skidding grow a suspected odometry error that sets the state std dev) and `VisionFilter` recovery
+  rules (`ACCEPTED_UNCERTAIN_ODOMETRY`, `ACCEPTED_RECOVERY`), PR on frc971/9584-skeleton-robot.
+- Result: `tools/localization_replay.py` on q8-q68: the skeleton's plain 1.0 m single-tag cap was
+  worse than the 2026 code on every match; the prototype matched or beat 2026 on every match
+  (90th-percentile residual on arrival q19 3.5 -> 0.5 m, q68 1.8 -> 0.4 m, q8 1.9 -> 0.8 m).
+  Not yet run on a robot. Physical check still owed: can the Limelight see a tag at 4-5 m?
+
 ## 2026-11-08 mttd q68: rotation drift while playing defense
 - Saw: unwanted rotation split ~50/50 CW/CCW; module furthest off target at drift onset was usually
   BackRight (40%), then BackLeft; 2/3 of translation time pinned/pushing; heading-hold 35% wrong way.

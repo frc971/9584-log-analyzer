@@ -133,18 +133,16 @@ field-center) and see which jumps they would have prevented and how much good da
 
 Use `tools/localization_replay.py` to judge a rule set on the whole match: it rebuilds raw odometry
 from the log, integrates it, and applies each rule set's accepted estimates with the real Kalman
-gain. Its "2026" row reproduces the real match (q68: 31.8% off-field replayed vs 32.0% logged).
-Findings from the mttd matches (Dec 2026):
-- **The camera rarely saw a tag, and never beyond 1.7 m.** q68: an estimate within the last second
-  for 7% of the match; gaps of 21-35 s. Every pose jump was the estimator snapping back after the
-  odometry had drifted during a gap.
-- **Pushing is what moves the odometry.** q68: the fused pose left the field at 227.7 s and was
-  14 m past the far wall by 253.4 s, with a drive stator over 60 A in half the loops.
-- **The skeleton's 1.0 m single-tag correction cap strands the robot** when only one tag is ever in
-  view (q68: 94 of 112 estimates single-tag; q28: 145 estimates rejected, pose 3.5 m off typical).
-- **The prototype** (9584-skeleton-robot `OdometryTrust` + `VisionFilter` recovery rules) matched or
-  beat the 2026 rules on every match: residual of estimates on arrival p90 q19 3.5 -> 0.5 m,
-  q68 1.8 -> 0.4 m, q8 1.9 -> 0.8 m. Not yet run on a robot.
+gain, for the 2026 rules, the skeleton's defaults and its recovery prototype side by side. Its
+"2026" row reproduces the real match (q68: 31.8% off-field replayed vs 32.0% logged). More known
+patterns, from replaying the whole event (details in `history/findings.md`):
+- **A camera that only sees tags up close leaves long blind stretches**, and every pose jump is
+  then the estimator snapping back after the odometry drifted (q68: no tag beyond 1.7 m, gaps of
+  21-35 s, an estimate within the last second for 7% of the match).
+- **Pushing is what moves the odometry**: a drive motor at its slip limit spins a wheel that is not
+  moving the robot (q68: pose 14 m past the far wall after 35 s with a drive stator over 60 A).
+- **A cap on single-tag corrections strands the robot** when only one tag is ever in view; the
+  skeleton's recovery rules exist for that (q68: 94 of 112 estimates single-tag).
 
 ### Logs from skeleton-based robot code (2027 on)
 
