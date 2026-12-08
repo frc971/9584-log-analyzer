@@ -11,7 +11,7 @@ robot_code_repo = "9584-wcp-code-2026"
 modules = ["FrontLeft", "FrontRight", "BackLeft", "BackRight"]
 module_prefix = "/RealOutputs/Drive/Modules/"
 # [x, y] of each module from robot center, meters, same order as modules.
-module_positions = [[0.273, 0.273], [0.273, -0.273], [-0.273, 0.273], [-0.273, -0.273]]
+module_positions = [[0.254, 0.235], [0.254, -0.235], [-0.254, 0.235], [-0.254, -0.235]]   # TunerConstants: 10 in, 9.25 in
 max_speed_mps = 4.98
 drive_supply_limit_a = 35     # SwerveConfigOverrides.kDriveSupplyLimitAmps
 drive_slip_current_a = 70     # SwerveConfigOverrides.kDriveSlipCurrentAmps (= drive stator limit)

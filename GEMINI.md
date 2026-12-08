@@ -30,6 +30,7 @@ first time you use them, and always say what to physically check on the robot.
 | `tools/match_report.py` | One-page report. `--record` saves metrics, `--only drivetrain,vision` runs some checks, `--json` for machine-readable output |
 | `tools/history.py` | Compare metrics across logs from `history/metrics.csv` |
 | `tools/vision_replay.py` | Test vision filter rules against a recorded log |
+| `tools/localization_replay.py` | Replay the whole localization (rebuilt odometry + vision + Kalman gain) under the 2026 rules, the skeleton's defaults and the slip-aware/recovery prototype; `--events`, `--trace T0 T1` |
 | `tools/wpilog.py` | Log reader (no dependencies). Use it for any custom digging, see below |
 | `tools/checks/*.py` | The individual checks. Each has a docstring explaining the method |
 | `robot/2026.toml` | This season's robot: signal names, CAN IDs, current limits, thresholds |
@@ -113,6 +114,26 @@ Known patterns:
 
 Use `tools/vision_replay.py` to test rules (heading error, max correction, min tags, max distance,
 field-center) and see which jumps they would have prevented and how much good data they discard.
+
+Use `tools/localization_replay.py` to judge a rule set on the whole match: it rebuilds raw odometry
+from the log, integrates it, and applies each rule set's accepted estimates with the real Kalman
+gain. Its "2026" row reproduces the real match (q68: 31.8% off-field replayed vs 32.0% logged).
+Findings from the mttd matches (Dec 2026):
+- **The camera rarely saw a tag, and never beyond 1.7 m.** q68: an estimate within the last second
+  for 7% of the match; gaps of 21-35 s. Every pose jump was the estimator snapping back after the
+  odometry had drifted during a gap.
+- **Pushing is what moves the odometry.** q68: the fused pose left the field at 227.7 s and was
+  14 m past the far wall by 253.4 s, with a drive stator over 60 A in half the loops.
+- **The skeleton's 1.0 m single-tag correction cap strands the robot** when only one tag is ever in
+  view (q68: 94 of 112 estimates single-tag; q28: 145 estimates rejected, pose 3.5 m off typical).
+- **The prototype** (9584-skeleton-robot `OdometryTrust` + `VisionFilter` recovery rules) matched or
+  beat the 2026 rules on every match: residual of estimates on arrival p90 q19 3.5 -> 0.5 m,
+  q68 1.8 -> 0.4 m, q8 1.9 -> 0.8 m. Not yet run on a robot.
+
+The skeleton robot logs more than 2026 did: `Vision/Accepted`, `Vision/RejectReasons` (including
+`ACCEPTED_UNCERTAIN_ODOMETRY` and `ACCEPTED_RECOVERY`), `Vision/ResidualMeters`,
+`Drive/OdometryPose`, and `Drive/Trust/*` (suspected odometry error, pushing, skidding). When those
+exist, read them instead of reconstructing.
 
 Logging to add in next season's robot code (tell the programmers):
 - Whether each estimate was accepted, and the reason if rejected.
