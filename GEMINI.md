@@ -32,6 +32,7 @@ first time you use them, and always say what to physically check on the robot.
 | `analyze.py`, `Analyze latest log.cmd/.command` | Short commands for students working without AI (newest log by default). They only call the scripts above: agents should call those scripts directly |
 | `tools/local_ai.py` | Runs a local model with a short prompt cut from this file (`python analyze.py ask`). Not for you: you have your own tools |
 | `tools/vision_replay.py` | Test vision filter rules against a recorded log |
+| `tools/localization_replay.py` | Replay the whole localization (rebuilt odometry + vision + Kalman gain) under the 2026 rules, the skeleton's defaults and the slip-aware/recovery prototype; `--events`, `--trace T0 T1` |
 | `tools/wpilog.py` | Log reader (no dependencies). Use it for any custom digging, see below |
 | `tools/checks/*.py` | The individual checks. Each has a docstring explaining the method |
 | `robot/2026.toml` | The 2026 robot: signal names, CAN IDs, current limits, thresholds |
@@ -130,6 +131,19 @@ Known patterns:
 Use `tools/vision_replay.py` to test rules (heading error, max correction, min tags, max distance,
 field-center) and see which jumps they would have prevented and how much good data they discard.
 
+Use `tools/localization_replay.py` to judge a rule set on the whole match: it rebuilds raw odometry
+from the log, integrates it, and applies each rule set's accepted estimates with the real Kalman
+gain, for the 2026 rules, the skeleton's defaults and its recovery prototype side by side. Its
+"2026" row reproduces the real match (q68: 31.8% off-field replayed vs 32.0% logged). More known
+patterns, from replaying the whole event (details in `history/findings.md`):
+- **A camera that only sees tags up close leaves long blind stretches**, and every pose jump is
+  then the estimator snapping back after the odometry drifted (q68: no tag beyond 1.7 m, gaps of
+  21-35 s, an estimate within the last second for 7% of the match).
+- **Pushing is what moves the odometry**: a drive motor at its slip limit spins a wheel that is not
+  moving the robot (q68: pose 14 m past the far wall after 35 s with a drive stator over 60 A).
+- **A cap on single-tag corrections strands the robot** when only one tag is ever in view; the
+  skeleton's recovery rules exist for that (q68: 94 of 112 estimates single-tag).
+
 ### Logs from skeleton-based robot code (2027 on)
 
 `9584-skeleton-robot` records everything the list above used to ask for, and the vision check and
@@ -137,11 +151,17 @@ field-center) and see which jumps they would have prevented and how much good da
 
 - `Vision/Accepted`, `Vision/RejectReasons` (one per estimate, lined up with `Vision/Poses`): what
   the robot's filter ACTUALLY did. Reasons: `NO_TAGS`, `OFF_FIELD`, `HEADING_MISMATCH`, `SPINNING`,
-  `TOO_FAR`, `AMBIGUOUS`, `LARGE_CORRECTION`, `FIELD_CENTER` (the mttd bad solve: exactly field center facing 0 deg). Do not guess acceptance from today's rules when these
-  are present.
+  `TOO_FAR`, `AMBIGUOUS`, `LARGE_CORRECTION`, `FIELD_CENTER` (the mttd bad solve: exactly field center
+  facing 0 deg), plus the accepted-with-a-reason values `ACCEPTED_UNCERTAIN_ODOMETRY` and
+  `ACCEPTED_RECOVERY` (a single-tag estimate beyond the correction cap, taken because the odometry
+  was known to be off by that much, or because consecutive estimates agreed). Do not guess
+  acceptance from today's rules when these are present.
 - `Vision/ResidualMeters`, `ResidualDegrees`: how far each estimate was from the pose it would correct.
 - `Drive/OdometryPose` (wheels + gyro only) and `Drive/VisionCorrectionMeters`: separates "odometry
   drifted" from "vision moved the pose". The report splits pose jumps into vision and odometry jumps.
+- `Drive/Trust/UncertaintyMeters`, `Pushing`, `Skidding`, `StateStdDevMeters`: the robot's own estimate of
+  how far its odometry has drifted since vision last corrected it (OdometryTrust). Pushing = a drive
+  motor at the slip limit; that is what carried q68's pose 14 m off the field.
 - `Vision/Cameras/<name>/Connected`, `Fps`, `CpuTempC`: the **cameras** check. "Connected" means the
   camera's frame counter was still going up, not just that it was on the network.
 - `Vision/GyroDriftDegrees`: gyro vs the heading MegaTag1 solves from tags, while disabled.

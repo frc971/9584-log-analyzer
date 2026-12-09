@@ -124,6 +124,7 @@ The **Summary** at the top lists every PROBLEM and WATCH item. Only the full rep
 python tools/match_report.py logs/akit_26-11-08_18-23-38_mttd_q68.wpilog --record
 python tools/history.py magnet battery_path      # these numbers across every recorded log
 python tools/vision_replay.py logs/<file> --max-heading-error 15 --max-correction 1.0
+python tools/localization_replay.py logs/<file>   # could the robot have recovered its pose? 2026 vs skeleton vs prototype rules
 ```
 
 ## Use it with AI
