@@ -126,6 +126,7 @@ class Fetch(unittest.TestCase):
         with self.assertRaises(SystemExit) as e:
             self._fetch(robot)
         self.assertIn("Could not reach the robot", str(e.exception))
+        self.assertIn("--systemcore", str(e.exception))
 
     def test_systemcore_profile(self):
         robot = FakeRobot({"/U/logs/akit_27-01-10_10-00-00.wpilog": b"x"}, address="robot.local")

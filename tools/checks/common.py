@@ -69,12 +69,14 @@ class Context:
         self.robot = robot
         self.th = robot.get("thresholds", {})
         enabled = log.series("/DriverStation/Enabled")
-        auto = log.series("/DriverStation/Autonomous")
+        auto = log.series("/DriverStation/Autonomous")   # 2026: a boolean
+        mode = log.series("/DriverStation/RobotMode")    # 2027: AUTONOMOUS, TELEOPERATED, UTILITY, UNKNOWN
         self.enabled_windows = _windows(enabled, log.end_time)
         self.auto_windows = []
         self.teleop_windows = []
         for a, b in self.enabled_windows:
-            (self.auto_windows if auto.at(a + 0.05) else self.teleop_windows).append((a, b))
+            is_auto = mode.at(a + 0.05) == "AUTONOMOUS" if mode else auto.at(a + 0.05)
+            (self.auto_windows if is_auto else self.teleop_windows).append((a, b))
         self.match_number = log.series("/DriverStation/MatchNumber").at(log.end_time, 0)
         self.match_type = log.series("/DriverStation/MatchType").at(log.end_time, 0)
         self.fms = any(v for v in log.series("/DriverStation/FMSAttached").values)

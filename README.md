@@ -72,7 +72,8 @@ Steps 1 and 2 are all you need to run the scripts. The rest is only for the AI p
 
 ## Getting a log
 
-Logs are written to the USB stick in the roboRIO. The stick does not have to come out: with the
+Logs are written to the USB stick in the robot controller (roboRIO in 2026, Systemcore in 2027: add
+`--systemcore` to the `fetch` command, see below). The stick does not have to come out: with the
 robot on, connect a laptop and run
 
 ```
@@ -90,9 +91,13 @@ Other ways: AdvantageScope's **File > Download Logs** (robot address `10.95.84.2
 stick. Copy the log into `logs/` and add the match to the name, e.g.
 `akit_26-11-08_18-23-38_mttd_q68.wpilog`.
 
-2027 (SystemCore): `python analyze.py fetch --systemcore` uses the address and login from
-WPILib's 2027 docs (`robot.local`, password `systemcore`). It has not been tried on a real
-SystemCore yet.
+**2027 robot (Systemcore):** `python analyze.py fetch --systemcore --as mttd_q68 --report`. It uses
+the address and login from WPILib's 2027 docs (`robot.local`, password `systemcore`) and looks in
+`/U/logs`, where the skeleton robot code writes. It has not been tried on a real Systemcore yet.
+
+2026 and 2027 logs both work in every script. Two things differ in a 2027 log: brief Driver Station
+drops are not counted (the report says "not available"), and report times count from the start of the
+log, because the robot's clock no longer starts at 0 (the report gives the difference).
 
 ## Use it without AI
 

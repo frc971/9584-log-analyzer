@@ -65,7 +65,9 @@ s = log.out("BatteryVoltage")              # /RealOutputs/BatteryVoltage
 s.at(200.0); s.window(190, 210); s.changes()
 log.series("/DriverStation/Enabled")       # non-RealOutputs names need the full path
 ```
-Times are seconds since the robot program started (same as AdvantageScope). For enabled windows,
+Times are seconds since the robot program started. For a 2027 log the robot's clock starts at an
+arbitrary time: `log.start_time` holds it (0 for 2026 logs), robot clock = time + `log.start_time`, and
+`Vision/CaptureTimestamps` values are already shifted to match. For enabled windows,
 auto/teleop split and sampling helpers, build a `checks.common.Context(log, robot_config)`.
 
 ## The 2026 robot (details in robot/2026.toml)
@@ -188,6 +190,8 @@ camera at a constant 60 fps is written once): sample with `.at(t)` on `ctx.enabl
 - `Drive/MeasuredSpeeds` (including omega) is computed from module states, not the gyro. Use the gyro
   heading (`Vision/GyroYawDegrees`) for how the robot really rotated.
 - AdvantageKit only writes a value when it changes; a signal with one sample was constant.
+- 2027 logs do not count brief Driver Station drops (`CommsDisableCount` is gone). "Not available" in
+  the Connection section means unknown, not zero.
 - Faults like `StatorCurrentLimit` mean "working at its limit", not broken.
 - The intake pivot has no homing: its zero is wherever it sat at power-on, so angles shift a few
   degrees between boots (`intake_boot_angle_deg`). Power on with the intake stowed.

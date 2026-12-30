@@ -9,6 +9,7 @@
     python analyze.py list             the logs in logs/, newest first
     python analyze.py fetch            copy the newest log off the robot into logs/
     python analyze.py fetch --as q68 --report   ...add "_q68" to its name, then run the full report
+    python analyze.py fetch --systemcore        ...from a 2027 robot (Systemcore instead of roboRIO)
     python analyze.py ask q57 "Why did it brown out?"   ask a local AI model (mentor's Mac only)
 
 Getting the log off the robot (fetch): plug a laptop into the robot with an Ethernet cable (fastest;
@@ -18,6 +19,8 @@ robot is not allowed at events. fetch tries 10.95.84.2, then roboRIO-9584-FRC.lo
 --team changes the team number. It needs the ssh and scp commands, which come with Mac, Linux and
 Windows 10/11. If it asks for a password, press Enter: the robot's lvuser account has none. If the
 robot code is running, the newest log is still being written; the copy has everything up to now.
+That is for a 2026 robot (roboRIO). For a 2027 robot add --systemcore: it tries robot.local first, looks
+in /U/logs, and the password is systemcore.
 
 Parts of the report: timeline, power, comms, devices, drivetrain (or drive), intake, shooting,
 vision, cameras, loop. Use "python3" instead of "python" on Mac/Linux if needed.
@@ -288,7 +291,9 @@ def fetch(args, run=subprocess.run, folder=LOGS, clock=None):
     address, logs = _connect(profile, addresses, run)
     if address is None:
         raise SystemExit("Could not reach the robot at " + ", ".join(logs) + ".\nIs it on, and is "
-                         "this laptop on its Ethernet cable, USB cable or Wi-Fi? In AdvantageScope, "
+                         "this laptop on its Ethernet cable, USB cable or Wi-Fi? "
+                         + ("" if profile == "systemcore" else "For a 2027 robot (Systemcore) add "
+                            "--systemcore. ") + "In AdvantageScope, "
                          "File > Download Logs is another way to get the log.")
     pick = newest_remote(logs)
     if pick is None:

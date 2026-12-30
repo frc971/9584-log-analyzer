@@ -8,7 +8,10 @@ Usage:
     battery.window(190, 210)     # [(t, value), ...] between two times
     log.names("Drive/Modules")   # every logged name containing that text
 
-Times are seconds since the robot program started, the same timeline AdvantageScope shows.
+Times are seconds since the robot program started. In 2026 logs that is the robot's own clock. A 2027
+(Systemcore) robot's clock does not restart with the program, so its first record can be at any
+time; for those logs the start is subtracted here and kept in log.start_time (0 for 2026 logs).
+Robot clock = time + log.start_time.
 Format reference: https://github.com/wpilibsuite/allwpilib/blob/main/wpiutil/doc/datalog.adoc
 """
 
@@ -22,10 +25,18 @@ _STRUCT_DOUBLES = {
     "struct:Rotation2d": 1,
     "struct:ChassisSpeeds": 3,       # vx, vy, omega (rad/s)
     "struct:SwerveModuleState": 2,   # speed (m/s), angle (radians)
+    "struct:ChassisVelocities": 3,   # 2027 name of ChassisSpeeds
+    "struct:SwerveModuleVelocity": 2,  # 2027 name of SwerveModuleState
     "struct:Pose3d": 7,              # x, y, z, quaternion w, x, y, z
     "struct:Rotation3d": 4,          # quaternion w, x, y, z
     "struct:Translation3d": 3,
 }
+
+# Only AdvantageKit 27 (WPILib 2027) writes this; it marks a log whose clock does not start near 0.
+_MARKER_2027 = "/DriverStation/RobotMode"
+# Signals whose VALUES are robot-clock seconds. They get the same shift as the record times, so
+# they stay comparable with them.
+_CLOCK_VALUES = {"/RealOutputs/Vision/CaptureTimestamps"}
 
 
 def _decode(type_name, raw):
@@ -152,6 +163,11 @@ class Log:
         self._types = {name: type_name for name, type_name in entries.values()}
         self._raw = raw
         self._cache = {}
+        self.start_time = 0.0
+        if _MARKER_2027 in raw:
+            self.start_time = min((t[0] for t, _ in raw.values() if t), default=0.0)
+            for times, _ in raw.values():
+                times[:] = [t - self.start_time for t in times]
         self.end_time = max((t[-1] for t, _ in raw.values() if t), default=0.0)
 
     def names(self, contains=""):
@@ -167,7 +183,10 @@ class Log:
                 return _EMPTY
             type_name = self._types[name]
             times, payloads = self._raw[name]
-            self._cache[name] = Series(name, type_name, times, [_decode(type_name, p) for p in payloads])
+            values = [_decode(type_name, p) for p in payloads]
+            if self.start_time and name in _CLOCK_VALUES:
+                values = [[x - self.start_time for x in v] for v in values]
+            self._cache[name] = Series(name, type_name, times, values)
         return self._cache[name]
 
     def out(self, name):

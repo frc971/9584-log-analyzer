@@ -19,6 +19,9 @@ def check(ctx):
                    f"FMS {'attached' if ctx.fms else 'not attached'}, log length {log.end_time:.0f} s")
     r.lines.append(f"- Enabled: auto {auto_s:.1f} s, teleop {teleop_s:.1f} s, "
                    f"{len(ctx.enabled_windows)} enabled period(s)")
+    if log.start_time:
+        r.lines.append(f"- Times in this report count from the start of the log. The robot's own clock read "
+                       f"{log.start_time:.1f} s then: add that if another tool shows the robot's clock.")
 
     # Auto disabled early while the match clock kept running (seen in p8, q8 and q19 at mttd).
     if ctx.fms and ctx.auto_windows:

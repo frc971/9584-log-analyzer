@@ -27,6 +27,20 @@ def _fit_resistance(log, times_ok):
     return -slope, my - slope * mx
 
 
+def _browned_out(log):
+    """(did the robot controller brown out, its name), or (None, "") if the log cannot say."""
+    old = log.series("/SystemStats/BrownedOut")   # 2026, roboRIO
+    if old:
+        return any(old.values), "roboRIO"
+    # 2027, Systemcore. The count catches a brownout shorter than one robot loop. It may already be
+    # above 0 when the log starts, so only an increase counts.
+    fault = log.series("/SystemStats/Faults/Brownout")
+    count = log.series("/SystemStats/FaultCounts/Brownout")
+    if fault or count:
+        return any(fault.values) or bool(count and count.values[-1] > count.values[0]), "Systemcore"
+    return None, ""
+
+
 def check(ctx):
     r = Result("Power")
     log, th = ctx.log, ctx.th
@@ -46,8 +60,8 @@ def check(ctx):
     r.metric("pdh_current_p90_a", pct(amps, 0.9))
     res, v0 = _fit_resistance(log, ctx.is_enabled)
     r.metric("battery_path_ohm", res)
-    browned = any(log.series("/SystemStats/BrownedOut").values)
-    r.metric("browned_out", int(browned))
+    browned, controller = _browned_out(log)
+    r.metric("browned_out", None if browned is None else int(browned))
 
     r.lines.append(f"- Battery while enabled: lowest {fmt(vmin, 2)} V, 10th percentile {fmt(p10, 2)} V, "
                    f"typical {fmt(p50, 2)} V; {fmt(below7)} s below 7 V")
@@ -56,8 +70,10 @@ def check(ctx):
         r.lines.append(f"- Battery-to-PDH resistance (fit of voltage vs current): {res:.3f} ohm "
                        f"(resting ~{v0:.2f} V). Healthy is about 0.012-0.020.")
 
+    if browned is None:
+        r.lines.append("- Brownouts: not available (this log has no brownout signal)")
     if browned:
-        r.problem("The roboRIO browned out (all outputs cut).")
+        r.problem(f"The {controller} browned out (all outputs cut).")
     if vmin < th.get("battery_warn_v", 7.0):
         r.problem(f"Battery fell to {vmin:.2f} V (brownout is ~{ctx.robot['power']['brownout_v']} V). "
                   f"Motors log BridgeBrownout/Undervoltage and lose power near this point.")

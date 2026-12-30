@@ -1,6 +1,6 @@
 """Write small synthetic .wpilog files for tests, so checks can be tested without event logs.
 
-Only what tests need: doubles, booleans, strings, int64, their arrays, and struct:Pose2d(/[]).
+Only what tests need: doubles, booleans, strings, int64, their arrays, and WPILib's all-double structs.
 Format reference: https://github.com/wpilibsuite/allwpilib/blob/main/wpiutil/doc/datalog.adoc
 
 Like AdvantageKit, call put() only when a value changes if you want a realistic log: AdvantageKit
@@ -31,10 +31,9 @@ def _encode(type_name, value):
             b = s.encode()
             out += struct.pack("<I", len(b)) + b
         return out
-    if type_name == "struct:Pose2d":
-        return struct.pack("<3d", *value)
-    if type_name == "struct:Pose2d[]":
-        return b"".join(struct.pack("<3d", *p) for p in value)
+    if type_name.startswith("struct:"):
+        items = value if type_name.endswith("[]") else [value]
+        return b"".join(struct.pack("<%dd" % len(p), *p) for p in items)
     raise ValueError(type_name)
 
 
